@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alisa Studio — Galeri, Soundtrack &amp; Pustaka PDF</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Ambient Animated Glow Background -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="noise-overlay"></div>
+  </div>
+
+  <!-- Top Announcement Strip -->
+  <div class="announcement-bar" id="announcementBar">
+    <span class="pulse-dot"></span>
+    <span id="announcementText">Selamat datang ke Alisa Studio — Koleksi Edisi Terhad 2026 kini dibuka!</span>
+  </div>
+
+  <!-- Sticky Glass Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" id="brandLogo">
+        <span class="brand-mark">✦</span>
+        <div class="brand-text">
+          <strong id="studioNameHeader">Alisa Studio</strong>
+          <span>Digital Creative Vault</span>
+        </div>
+      </a>
+
+      <nav class="main-nav" aria-label="Navigasi Utama">
+        <button class="nav-pill active" data-tab="all">Semua Karya</button>
+        <button class="nav-pill" data-tab="image">🖼️ Galeri Gambar</button>
+        <button class="nav-pill" data-tab="audio">🎵 Soundtrack</button>
+        <button class="nav-pill" data-tab="pdf">📚 Buku PDF</button>
+        <button class="nav-pill admin-pill hidden" id="adminNavBtn" data-tab="admin">⚡ Admin Studio</button>
+      </nav>
+
+      <div class="header-actions">
+        <button class="btn-subscribe" id="headerSubscribeBtn" type="button">
+          <span class="sub-icon">🔔</span>
+          <span id="headerSubLabel">Subscribe</span>
+          <span class="sub-count" id="headerSubCount">0</span>
+        </button>
+
+        <div id="authGuestControls" class="auth-controls">
+          <button class="btn btn-ghost" id="openLoginBtn" type="button">Log Masuk</button>
+          <button class="btn btn-primary" id="openRegisterBtn" type="button">Daftar</button>
+        </div>
+
+        <div id="authUserControls" class="user-menu hidden">
+          <button class="user-chip" id="userChipBtn" type="button">
+            <span class="avatar-circle" id="userAvatar">A</span>
+            <span class="user-meta">
+              <strong id="userDisplayName">Pengguna</strong>
+              <small id="userRoleLabel">Ahli</small>
+            </span>
+          </button>
+          <button class="btn btn-ghost btn-sm" id="logoutBtn" type="button" title="Log Keluar">Keluar</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="container main-content" id="top">
+    <!-- Hero Showcase Section -->
+    <section class="hero-section" id="heroSection">
+      <div class="hero-copy">
+        <div class="hero-badge">
+          <span class="badge-glow">★</span>
+          <span id="creatorBadgeText">Admin &amp; Kurator Rasmi</span>
+        </div>
+        <h1 class="hero-title">
+          Ruang Eksklusif <span class="serif-italic">Seni Visual</span>, <br />
+          Soundtrack &amp; Pustaka Digital.
+        </h1>
+        <p class="hero-subtitle" id="studioTaglineText">
+          Terokai galeri karya seni berdefinisi tinggi, strim soundtrack asli dengan pemain audio berterusan, dan baca koleksi buku PDF eksklusif. Daftar untuk Like, Subscribe &amp; Komen!
+        </p>
+
+        <div class="hero-cta-row">
+          <button class="btn btn-primary btn-lg" id="heroPlayBtn" type="button">
+            ▶ Putar Soundtrack Pilihan
+          </button>
+          <button class="btn btn-glass btn-lg" id="heroExploreBtn" type="button">
+            🖼️ Teroka Galeri
+          </button>
+          <button class="btn btn-glass btn-lg" id="heroPdfBtn" type="button">
+            📖 Baca Buku PDF
+          </button>
+        </div>
+
+        <div class="hero-stats-grid">
+          <div class="stat-pill">
+            <strong id="statImages">0</strong>
+            <span>Karya Visual</span>
+          </div>
+          <div class="stat-pill">
+            <strong id="statAudios">0</strong>
+            <span>Soundtrack</span>
+          </div>
+          <div class="stat-pill">
+            <strong id="statPdfs">0</strong>
+            <span>Buku PDF</span>
+          </div>
+          <div class="stat-pill highlight">
+            <strong id="statSubscribers">0</strong>
+            <span>Subscribers</span>
+          </div>
+          <div class="stat-pill">
+            <strong id="statLikes">0</strong>
+            <span>Jumlah Likes</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Audio Visualizer & Spotlight Card -->
+      <div class="hero-spotlight glass-card">
+        <div class="spotlight-top">
+          <span class="live-chip"><span class="pulse-dot"></span> STUDIO LIVE PLAYER</span>
+          <span class="mono-tag" id="spotlightTrackCounter">TRACK 01</span>
+        </div>
+
+        <div class="spotlight-artwork-wrap">
+          <img id="spotlightCover" src="/uploads/images/senja-nusantara.svg" alt="Karya Pilihan" />
+          <div class="spotlight-overlay">
+            <span class="spotlight-type" id="spotlightCategory">Ambient &amp; Fokus</span>
+            <h3 id="spotlightTitle">Langit Senja (Ambient Pad)</h3>
+          </div>
+        </div>
+
+        <canvas id="heroVisualizer" width="460" height="78" aria-label="Visualisasi Audio"></canvas>
+
+        <div class="spotlight-footer">
+          <div class="creator-mini">
+            <span class="avatar-mini">A</span>
+            <div>
+              <strong id="creatorNameText">Alisa Syaputri binti Muhammad Farid Lim</strong>
+              <small>Saluran Rasmi • Klik Subscribe untuk kemaskini</small>
+            </div>
+          </div>
+          <button class="btn btn-sm btn-primary" id="spotlightPlayToggle" type="button">▶ Main</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Admin Studio Panel (Shown when tab === 'admin') -->
+    <section class="admin-panel hidden" id="adminSection">
+      <div class="admin-header">
+        <div>
+          <span class="eyebrow">PANEL KAWALAN PENTADBIR</span>
+          <h2>⚡ Admin Studio — Pengurusan Penuh Platform</h2>
+          <p>Muat naik gambar, soundtrack &amp; buku PDF baharu, urus ahli berdaftar, moderasi komen dan ubah tetapan studio.</p>
+        </div>
+        <button class="btn btn-glass" id="exitAdminBtn" type="button">← Kembali ke Platform</button>
+      </div>
+
+      <!-- Admin KPIs -->
+      <div class="admin-kpi-row">
+        <div class="kpi-card glass-card">
+          <span>Jumlah Karya</span>
+          <strong id="kpiItems">0</strong>
+        </div>
+        <div class="kpi-card glass-card">
+          <span>Pengguna Berdaftar</span>
+          <strong id="kpiUsers">0</strong>
+        </div>
+        <div class="kpi-card glass-card">
+          <span>Subscribers Aktif</span>
+          <strong id="kpiSubs">0</strong>
+        </div>
+        <div class="kpi-card glass-card">
+          <span>Jumlah Tontonan / Strim</span>
+          <strong id="kpiViews">0</strong>
+        </div>
+        <div class="kpi-card glass-card">
+          <span>Komen Komuniti</span>
+          <strong id="kpiComments">0</strong>
+        </div>
+      </div>
+
+      <div class="admin-subtabs">
+        <button class="subtab-btn active" data-admin-pane="upload">➕ Muat Naik Karya</button>
+        <button class="subtab-btn" data-admin-pane="manage">🗂️ Urus Karya</button>
+        <button class="subtab-btn" data-admin-pane="users">👥 Pengguna &amp; Subscribers</button>
+        <button class="subtab-btn" data-admin-pane="comments">💬 Moderasi Komen</button>
+        <button class="subtab-btn" data-admin-pane="settings">⚙️ Tetapan Studio</button>
+      </div>
+
+      <!-- Pane 1: Upload -->
+      <div class="admin-pane glass-card" id="adminPaneUpload">
+        <h3>Muat Naik Karya Baharu (Gambar / Soundtrack / Buku PDF)</h3>
+        <form id="uploadForm" class="admin-form">
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="uploadType">Jenis Karya</label>
+              <select id="uploadType" name="type" required>
+                <option value="image">🖼️ Gambar Galeri (.png, .jpg, .webp, .svg)</option>
+                <option value="audio">🎵 Soundtrack Lagu (.mp3, .wav, .ogg, .m4a)</option>
+                <option value="pdf">📚 Buku PDF (.pdf)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="uploadCategory">Kategori</label>
+              <input id="uploadCategory" name="category" type="text" placeholder="Contoh: Landskap Digital / Ambient / Novel" required />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="uploadTitle">Tajuk Karya</label>
+              <input id="uploadTitle" name="title" type="text" placeholder="Masukkan tajuk menarik..." required />
+            </div>
+            <div class="field">
+              <label for="uploadCreator">Nama Pengkarya</label>
+              <input id="uploadCreator" name="creator_name" type="text" value="Alisa Syaputri binti Muhammad Farid Lim" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="uploadDesc">Huraian / Sinopsis</label>
+            <textarea id="uploadDesc" name="description" rows="3" placeholder="Ceritakan kisah di sebalik karya ini..."></textarea>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="uploadFile">Fail Utama (Seret atau Pilih Fail)</label>
+              <div class="dropzone" id="mainDropzone">
+                <input id="uploadFile" name="file" type="file" accept="image/*" required />
+                <span id="uploadFileLabel">📁 Klik atau seret fail gambar/audio/PDF di sini</span>
+              </div>
+            </div>
+            <div class="field" id="coverUploadGroup">
+              <label for="uploadCover">Gambar Kulit / Cover (Pilihan untuk Audio/PDF)</label>
+              <div class="dropzone">
+                <input id="uploadCover" name="cover" type="file" accept="image/*" />
+                <span id="uploadCoverLabel">🖼️ Muat naik gambar kulit (pilihan)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <div class="field" id="durationGroup">
+              <label for="uploadDuration">Tempoh Audio (Saat)</label>
+              <input id="uploadDuration" name="duration_sec" type="number" min="0" value="0" />
+            </div>
+            <div class="field" id="pagesGroup">
+              <label for="uploadPages">Bilangan Halaman PDF</label>
+              <input id="uploadPages" name="page_count" type="number" min="0" value="0" />
+            </div>
+            <div class="field checkbox-field">
+              <label class="checkbox-label">
+                <input id="uploadFeatured" name="featured" type="checkbox" checked />
+                <span>Paparkan sebagai Karya Pilihan (Featured)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button class="btn btn-primary btn-lg" type="submit" id="uploadSubmitBtn">🚀 Terbitkan Karya Sekarang</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Pane 2: Manage Items -->
+      <div class="admin-pane glass-card hidden" id="adminPaneManage">
+        <div class="pane-toolbar">
+          <h3>Senarai Semua Karya (<span id="manageCount">0</span>)</h3>
+          <input type="search" id="adminManageSearch" placeholder="Cari tajuk karya..." class="input-sm" />
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Karya</th>
+                <th>Jenis</th>
+                <th>Kategori</th>
+                <th>Statistik</th>
+                <th>Pilihan</th>
+                <th>Tindakan</th>
+              </tr>
+            </thead>
+            <tbody id="adminItemsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Pane 3: Users & Subscribers -->
+      <div class="admin-pane glass-card hidden" id="adminPaneUsers">
+        <h3>Ahli Berdaftar &amp; Status Subscriber</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Pengguna</th>
+                <th>E-mel</th>
+                <th>Peranan</th>
+                <th>Subscribe</th>
+                <th>Aktiviti</th>
+                <th>Tindakan</th>
+              </tr>
+            </thead>
+            <tbody id="adminUsersTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Pane 4: Comments Moderation -->
+      <div class="admin-pane glass-card hidden" id="adminPaneComments">
+        <h3>Moderasi Komen Terkini</h3>
+        <div id="adminCommentsList" class="admin-comments-list"></div>
+      </div>
+
+      <!-- Pane 5: Studio Settings -->
+      <div class="admin-pane glass-card hidden" id="adminPaneSettings">
+        <h3>Tetapan Identiti Platform</h3>
+        <form id="settingsForm" class="admin-form">
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="setStudioName">Nama Platform</label>
+              <input id="setStudioName" name="studio_name" type="text" required />
+            </div>
+            <div class="field">
+              <label for="setCreatorName">Nama Pengasas / Studio</label>
+              <input id="setCreatorName" name="creator_name" type="text" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="setCreatorBadge">Lencana Pengasas</label>
+            <input id="setCreatorBadge" name="creator_badge" type="text" />
+          </div>
+          <div class="field">
+            <label for="setTagline">Tagline Hero</label>
+            <textarea id="setTagline" name="studio_tagline" rows="2"></textarea>
+          </div>
+          <div class="field">
+            <label for="setAnnouncement">Teks Pengumuman Atas</label>
+            <input id="setAnnouncement" name="announcement" type="text" />
+          </div>
+          <button class="btn btn-primary" type="submit">💾 Simpan Tetapan</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Exploration Toolbar & Content Grid -->
+    <section class="explore-section" id="exploreSection">
+      <div class="toolbar glass-card">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="search" id="searchInput" placeholder="Cari gambar, soundtrack, buku PDF atau kategori..." />
+        </div>
+
+        <div class="category-pills" id="categoryPills"></div>
+
+        <div class="sort-wrap">
+          <select id="sortSelect" aria-label="Susun mengikut">
+            <option value="featured">Susunan: Pilihan Utama</option>
+            <option value="likes">Susunan: Paling Disukai</option>
+            <option value="views">Susunan: Paling Popular</option>
+            <option value="newest">Susunan: Paling Terkini</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Dynamic Items Grid -->
+      <div class="media-grid" id="mediaGrid"></div>
+
+      <div class="empty-state hidden" id="emptyState">
+        <div class="empty-icon">✨</div>
+        <h3>Tiada karya sepadan ditemui</h3>
+        <p>Cuba tukar kata kunci carian atau pilih kategori lain.</p>
+      </div>
+    </section>
+
+    <!-- Community Subscribe Callout Banner -->
+    <section class="subscribe-banner glass-card" id="subscribeBanner">
+      <div class="sub-banner-copy">
+        <span class="eyebrow">KOMUNITI EKSKLUSIF ALISA STUDIO</span>
+        <h2>Jangan Terlepas Karya Seni, Soundtrack &amp; Buku PDF Baharu</h2>
+        <p>Sertai <strong id="bannerSubCount">0</strong> subscriber yang telah menyokong platform ini. Ahli berdaftar boleh Like karya kegemaran, menulis komen dan menerima akses koleksi terkini.</p>
+      </div>
+      <div class="sub-banner-actions">
+        <button class="btn btn-primary btn-lg" id="bannerSubscribeBtn" type="button">🔔 Subscribe Sekarang</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Persistent Floating Audio Player Bar -->
+  <div class="audio-dock hidden" id="audioDock" role="region" aria-label="Pemain Soundtrack">
+    <div class="dock-inner">
+      <div class="dock-track-info">
+        <div class="vinyl-thumb" id="dockVinyl">
+          <img id="dockCover" src="/uploads/images/senja-nusantara.svg" alt="Cover" />
+        </div>
+        <div class="dock-meta">
+          <strong id="dockTitle">Tiada Lagu Dimainkan</strong>
+          <small id="dockArtist">Pilih mana-mana soundtrack</small>
+        </div>
+      </div>
+
+      <div class="dock-controls-center">
+        <div class="dock-buttons">
+          <button class="icon-btn" id="prevTrackBtn" title="Lagu Sebelum">⏮</button>
+          <button class="play-fab" id="playPauseBtn" title="Main / Jeda">▶</button>
+          <button class="icon-btn" id="nextTrackBtn" title="Lagu Seterusnya">⏭</button>
+          <button class="icon-btn" id="loopBtn" title="Ulang Lagu">🔁</button>
+        </div>
+        <div class="dock-progress-row">
+          <span class="mono-time" id="currentTimeEl">0:00</span>
+          <input type="range" id="seekBar" min="0" max="100" value="0" step="0.1" aria-label="Kemajuan Lagu" />
+          <span class="mono-time" id="durationTimeEl">0:00</span>
+        </div>
+      </div>
+
+      <div class="dock-actions-right">
+        <div class="eq-bars" id="dockEq" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <input type="range" id="volumeBar" min="0" max="1" step="0.02" value="0.85" title="Kelantangan" class="volume-slider" />
+        <button class="btn btn-glass btn-sm" id="dockLikeBtn" type="button">🤍 <span id="dockLikeCount">0</span></button>
+        <button class="btn btn-glass btn-sm" id="dockCommentBtn" type="button">💬 Komen</button>
+      </div>
+    </div>
+    <audio id="globalAudio" crossorigin="anonymous"></audio>
+  </div>
+
+  <!-- Lightbox / Detail & Comments Modal (Image, Audio, PDF) -->
+  <div class="modal-backdrop hidden" id="detailModal" role="dialog" aria-modal="true">
+    <div class="modal-card detail-modal-card glass-card">
+      <button class="modal-close" id="closeDetailModal" type="button" aria-label="Tutup">✕</button>
+
+      <div class="detail-layout">
+        <!-- Left Media Viewer -->
+        <div class="detail-media-pane" id="detailMediaPane"></div>
+
+        <!-- Right Info + Like + Comments -->
+        <div class="detail-sidebar">
+          <div class="detail-header-meta">
+            <span class="type-pill" id="detailTypePill">GAMBAR</span>
+            <span class="cat-pill" id="detailCategoryPill">Kategori</span>
+          </div>
+
+          <h2 id="detailTitle">Tajuk Karya</h2>
+          <p class="detail-creator" id="detailCreator">Oleh Admin Studio</p>
+          <p class="detail-desc" id="detailDesc"></p>
+
+          <div class="palette-row hidden" id="detailPaletteRow"></div>
+
+          <div class="detail-actions-bar">
+            <button class="btn btn-like" id="detailLikeBtn" type="button">
+              <span id="detailLikeHeart">🤍</span>
+              <span>Like</span>
+              <strong id="detailLikeCount">0</strong>
+            </button>
+            <button class="btn btn-glass" id="detailSubBtn" type="button">
+              🔔 <span id="detailSubText">Subscribe</span>
+            </button>
+            <a class="btn btn-glass" id="detailDownloadBtn" href="#" download>⬇ Muat Turun</a>
+          </div>
+
+          <div class="detail-stats-strip">
+            <span id="detailViews">0 tontonan</span>
+            <span id="detailExtraMeta"></span>
+          </div>
+
+          <!-- Comments Area -->
+          <div class="comments-box">
+            <h4>💬 Komen Komuniti (<span id="detailCommentCount">0</span>)</h4>
+
+            <form id="commentForm" class="comment-form">
+              <textarea id="commentInput" rows="2" placeholder="Tulis komen atau pendapat anda..." required></textarea>
+              <button class="btn btn-primary btn-sm" type="submit">Hantar Komen</button>
+            </form>
+
+            <div class="comments-list" id="detailCommentsList"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth Modal (Login / Register) -->
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true">
+    <div class="modal-card auth-modal-card glass-card">
+      <button class="modal-close" id="closeAuthModal" type="button" aria-label="Tutup">✕</button>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tabLoginBtn" type="button">Log Masuk</button>
+        <button class="auth-tab" id="tabRegisterBtn" type="button">Daftar Akaun Baharu</button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="loginForm" class="auth-form">
+        <h3>Selamat Kembali ke Alisa Studio</h3>
+        <p class="auth-sub">Log masuk untuk Like, Subscribe, Komen atau mengurus sebagai Admin.</p>
+
+        <div class="field">
+          <label for="loginIdentifier">Nama Pengguna atau E-mel</label>
+          <input id="loginIdentifier" type="text" placeholder="contoh: admin atau aina" required />
+        </div>
+        <div class="field">
+          <label for="loginPassword">Kata Laluan</label>
+          <input id="loginPassword" type="password" placeholder="Masukkan kata laluan" required />
+        </div>
+        <div class="form-error hidden" id="loginError"></div>
+        <button class="btn btn-primary btn-block" type="submit">Log Masuk Sekarang</button>
+
+        <div class="quick-demo-box">
+          <span class="demo-title">⚡ Akses Pantas (Klik untuk isi automatik):</span>
+          <div class="demo-btns">
+            <button type="button" class="btn btn-glass btn-sm" id="fillAdminBtn">👑 Log Masuk Admin (admin / admin123)</button>
+            <button type="button" class="btn btn-glass btn-sm" id="fillUserBtn">👤 Akaun Ahli (aina / user123)</button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Register Form -->
+      <form id="registerForm" class="auth-form hidden">
+        <h3>Sertai Komuniti Alisa Studio</h3>
+        <p class="auth-sub">Daftar percuma dalam beberapa saat untuk Like, Subscribe &amp; Komen setiap karya.</p>
+
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="regUsername">Nama Pengguna (Username)</label>
+            <input id="regUsername" type="text" placeholder="contoh: farhan99" required minlength="3" />
+          </div>
+          <div class="field">
+            <label for="regDisplayName">Nama Paparan</label>
+            <input id="regDisplayName" type="text" placeholder="Contoh: Farhan Hakim" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="regEmail">Alamat E-mel</label>
+          <input id="regEmail" type="email" placeholder="nama@emel.com" required />
+        </div>
+        <div class="field">
+          <label for="regPassword">Kata Laluan (min. 6 aksara)</label>
+          <input id="regPassword" type="password" placeholder="••••••••" required minlength="6" />
+        </div>
+        <div class="field">
+          <label for="regBio">Bio Ringkas (Pilihan)</label>
+          <input id="regBio" type="text" placeholder="Peminat seni visual &amp; muzik..." />
+        </div>
+        <div class="form-error hidden" id="registerError"></div>
+        <button class="btn btn-primary btn-block" type="submit">✨ Cipta Akaun Saya</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Item Modal (Admin) -->
+  <div class="modal-backdrop hidden" id="editItemModal" role="dialog" aria-modal="true">
+    <div class="modal-card auth-modal-card glass-card">
+      <button class="modal-close" id="closeEditItemModal" type="button" aria-label="Tutup">✕</button>
+      <h3>✏️ Kemaskini Maklumat Karya</h3>
+      <form id="editItemForm" class="auth-form">
+        <input type="hidden" id="editItemId" />
+        <div class="field">
+          <label for="editItemTitle">Tajuk Karya</label>
+          <input id="editItemTitle" type="text" required />
+        </div>
+        <div class="field">
+          <label for="editItemCategory">Kategori</label>
+          <input id="editItemCategory" type="text" required />
+        </div>
+        <div class="field">
+          <label for="editItemDesc">Huraian</label>
+          <textarea id="editItemDesc" rows="3"></textarea>
+        </div>
+        <label class="checkbox-label">
+          <input id="editItemFeatured" type="checkbox" />
+          <span>Jadikan Karya Pilihan (Featured)</span>
+        </label>
+        <button class="btn btn-primary btn-block" type="submit">Simpan Perubahan</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

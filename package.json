@@ -1,0 +1,13 @@
+{
+  "name": "alisa-studio",
+  "version": "1.0.0",
+  "description": "Alisa Studio oleh Alisa Syaputri binti Muhammad Farid Lim — Galeri Gambar, Soundtrack Lagu & Pustaka Buku PDF.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test-e2e.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
