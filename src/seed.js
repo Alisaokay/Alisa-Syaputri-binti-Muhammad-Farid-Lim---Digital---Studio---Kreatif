@@ -244,23 +244,26 @@ function generateMultiPagePdf(filePath, { title, author, subtitle, pages }) {
   return { size: buf.length, pageCount: pages.length };
 }
 
-function seedIfEmpty() {
+async function seedIfEmpty() {
   ensureUploadDirs();
-  const adminId = initDefaults();
+  const adminId = await initDefaults();
 
-  const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM items').get().cnt;
-  if (existingCount > 0) return;
+  const countRow = await db.get('SELECT COUNT(*) AS cnt FROM items');
+  if (Number(countRow?.cnt || 0) > 0) return;
 
-  const aina = db.prepare('SELECT id FROM users WHERE username = ?').get('aina');
+  const aina = await db.get('SELECT id FROM users WHERE username = ?', ['aina']);
   const ainaId = aina ? aina.id : adminId;
 
-  const insertItem = db.prepare(`
+  const insertItemSql = `
     INSERT INTO items (
       type, title, description, category, creator_name,
       file_url, cover_url, duration_sec, page_count, file_size,
       palette, featured, views, created_by
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
+  `;
+  const insertItem = {
+    run: (...args) => db.run(insertItemSql, args),
+  };
 
   // 1. SEED GALLERY IMAGES (6 curated artworks)
   const artworks = [
@@ -362,7 +365,7 @@ function seedIfEmpty() {
     const svg = buildArtSvg(art);
     fs.writeFileSync(outPath, svg, 'utf8');
     const url = `/uploads/images/${art.file}`;
-    const info = insertItem.run(
+    const info = await insertItem.run(
       'image',
       art.title,
       art.description,
@@ -461,7 +464,7 @@ function seedIfEmpty() {
   for (const tr of tracks) {
     const outPath = path.join(AUDIO_DIR, tr.file);
     const size = generateWavTrack(outPath, tr);
-    const info = insertItem.run(
+    const info = await insertItem.run(
       'audio',
       tr.title,
       tr.description,
@@ -587,7 +590,7 @@ function seedIfEmpty() {
       subtitle: bk.subtitle,
       pages: bk.pages,
     });
-    const info = insertItem.run(
+    const info = await insertItem.run(
       'pdf',
       bk.title,
       bk.description,
@@ -607,25 +610,26 @@ function seedIfEmpty() {
   }
 
   // 4. SEED INITIAL LIKES, SUBSCRIPTION & COMMENTS
-  const insertLike = db.prepare('INSERT OR IGNORE INTO likes (user_id, item_id) VALUES (?, ?)');
-  [imageIds[0], imageIds[1], audioIds[0], pdfIds[0]].forEach((id) => {
-    insertLike.run(adminId, id);
-    insertLike.run(ainaId, id);
-  });
-  insertLike.run(ainaId, imageIds[5]);
-  insertLike.run(ainaId, audioIds[1]);
+  const likeSql = db.isPostgres
+    ? 'INSERT INTO likes (user_id, item_id) VALUES (?, ?) ON CONFLICT (user_id, item_id) DO NOTHING'
+    : 'INSERT OR IGNORE INTO likes (user_id, item_id) VALUES (?, ?)';
+  for (const id of [imageIds[0], imageIds[1], audioIds[0], pdfIds[0]]) {
+    await db.run(likeSql, [adminId, id]);
+    await db.run(likeSql, [ainaId, id]);
+  }
+  await db.run(likeSql, [ainaId, imageIds[5]]);
+  await db.run(likeSql, [ainaId, audioIds[1]]);
 
-  db.prepare('INSERT OR IGNORE INTO subscriptions (user_id, channel_slug, tier) VALUES (?, ?, ?)').run(
-    ainaId,
-    'alisa-main',
-    'Ahli VIP'
-  );
+  const subSql = db.isPostgres
+    ? 'INSERT INTO subscriptions (user_id, channel_slug, tier) VALUES (?, ?, ?) ON CONFLICT (user_id, channel_slug) DO NOTHING'
+    : 'INSERT OR IGNORE INTO subscriptions (user_id, channel_slug, tier) VALUES (?, ?, ?)';
+  await db.run(subSql, [ainaId, 'alisa-main', 'Ahli VIP']);
 
-  const insertComment = db.prepare('INSERT INTO comments (item_id, user_id, content) VALUES (?, ?, ?)');
-  insertComment.run(imageIds[0], ainaId, 'Warna senjanya sangat memukau! Kombinasi emas dan ungu gelap nampak begitu eksklusif.');
-  insertComment.run(imageIds[0], adminId, 'Terima kasih Aina! Karya ini dihasilkan khas untuk koleksi pembukaan 2026.');
-  insertComment.run(audioIds[0], ainaId, 'Lagu ini sangat tenang didengar sambil membaca buku PDF di platform ini.');
-  insertComment.run(pdfIds[0], ainaId, 'Bab 1 tentang falsafah kanvas gelap sangat membuka minda. Tahniah Admin!');
+  const commentSql = 'INSERT INTO comments (item_id, user_id, content) VALUES (?, ?, ?)';
+  await db.run(commentSql, [imageIds[0], ainaId, 'Warna senjanya sangat memukau! Kombinasi emas dan ungu gelap nampak begitu eksklusif.']);
+  await db.run(commentSql, [imageIds[0], adminId, 'Terima kasih Aina! Karya ini dihasilkan khas untuk koleksi pembukaan 2026.']);
+  await db.run(commentSql, [audioIds[0], ainaId, 'Lagu ini sangat tenang didengar sambil membaca buku PDF di platform ini.']);
+  await db.run(commentSql, [pdfIds[0], ainaId, 'Bab 1 tentang falsafah kanvas gelap sangat membuka minda. Tahniah Admin!']);
 }
 
 module.exports = {

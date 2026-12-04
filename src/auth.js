@@ -6,6 +6,9 @@ const DATA_DIR = path.join(__dirname, '..', 'data');
 const SECRET_PATH = path.join(DATA_DIR, 'session.key');
 
 function getSessionSecret() {
+  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim()) {
+    return process.env.SESSION_SECRET.trim();
+  }
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (fs.existsSync(SECRET_PATH)) {
     return fs.readFileSync(SECRET_PATH, 'utf8').trim();

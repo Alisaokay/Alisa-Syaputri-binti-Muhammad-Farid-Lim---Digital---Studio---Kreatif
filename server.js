@@ -13,8 +13,9 @@ const {
   makeSessionCookie,
   clearSessionCookie,
 } = require('./src/auth');
-const { seedIfEmpty, UPLOADS_DIR, IMG_DIR, AUDIO_DIR, PDF_DIR } = require('./src/seed');
-const { readRawBody, parseMultipart, saveUploadedFile } = require('./src/multipart');
+const { seedIfEmpty } = require('./src/seed');
+const { UPLOADS_DIR, saveMediaFile, deleteMediaFile } = require('./src/storage');
+const { readRawBody, parseMultipart } = require('./src/multipart');
 
 const PORT = Number(process.env.PORT) || 3456;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -60,25 +61,26 @@ async function readJsonBody(req) {
   }
 }
 
-function getCurrentUser(req) {
+async function getCurrentUser(req) {
   const cookies = parseCookies(req.headers.cookie);
   const token = cookies[COOKIE_NAME];
   const payload = verifyToken(token);
   if (!payload || !payload.uid) return null;
-  const user = db
-    .prepare('SELECT id, username, display_name, email, role, avatar_color, bio, created_at FROM users WHERE id = ?')
-    .get(payload.uid);
+  const user = await db.get(
+    'SELECT id, username, display_name, email, role, avatar_color, bio, created_at FROM users WHERE id = ?',
+    [payload.uid]
+  );
   return user || null;
 }
 
-function getSettingsMap() {
-  const rows = db.prepare('SELECT key, value FROM site_settings').all();
+async function getSettingsMap() {
+  const rows = await db.all('SELECT key, value FROM site_settings');
   const map = {};
   for (const r of rows) map[r.key] = r.value;
   return map;
 }
 
-function getItemsWithStats(userId, { type, category, q } = {}) {
+async function getItemsWithStats(userId, { type, category, q } = {}) {
   const conditions = [];
   const params = [];
 
@@ -98,42 +100,45 @@ function getItemsWithStats(userId, { type, category, q } = {}) {
 
   const whereSql = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
-  const rows = db
-    .prepare(
-      `
-      SELECT
-        i.*,
-        (SELECT COUNT(*) FROM likes l WHERE l.item_id = i.id) AS like_count,
-        (SELECT COUNT(*) FROM comments c WHERE c.item_id = i.id) AS comment_count
-      FROM items i
-      ${whereSql}
-      ORDER BY i.featured DESC, i.created_at DESC, i.id DESC
+  const rows = await db.all(
     `
-    )
-    .all(...params);
+    SELECT
+      i.*,
+      (SELECT COUNT(*) FROM likes l WHERE l.item_id = i.id) AS like_count,
+      (SELECT COUNT(*) FROM comments c WHERE c.item_id = i.id) AS comment_count
+    FROM items i
+    ${whereSql}
+    ORDER BY i.featured DESC, i.created_at DESC, i.id DESC
+    `,
+    params
+  );
 
   let likedSet = new Set();
   if (userId) {
-    const likedRows = db.prepare('SELECT item_id FROM likes WHERE user_id = ?').all(userId);
-    likedSet = new Set(likedRows.map((r) => r.item_id));
+    const likedRows = await db.all('SELECT item_id FROM likes WHERE user_id = ?', [userId]);
+    likedSet = new Set(likedRows.map((r) => Number(r.item_id)));
   }
 
   return rows.map((row) => ({
     ...row,
-    liked: likedSet.has(row.id),
+    id: Number(row.id),
+    like_count: Number(row.like_count || 0),
+    comment_count: Number(row.comment_count || 0),
+    views: Number(row.views || 0),
+    liked: likedSet.has(Number(row.id)),
   }));
 }
 
-function getSubscriptionSummary(userId) {
-  const count = db
-    .prepare('SELECT COUNT(*) AS cnt FROM subscriptions WHERE channel_slug = ?')
-    .get('alisa-main').cnt;
+async function getSubscriptionSummary(userId) {
+  const row = await db.get('SELECT COUNT(*) AS cnt FROM subscriptions WHERE channel_slug = ?', ['alisa-main']);
+  const count = Number(row?.cnt || 0);
   let subscribed = false;
   let tier = null;
   if (userId) {
-    const sub = db
-      .prepare('SELECT tier FROM subscriptions WHERE user_id = ? AND channel_slug = ?')
-      .get(userId, 'alisa-main');
+    const sub = await db.get(
+      'SELECT tier FROM subscriptions WHERE user_id = ? AND channel_slug = ?',
+      [userId, 'alisa-main']
+    );
     if (sub) {
       subscribed = true;
       tier = sub.tier;
@@ -195,23 +200,10 @@ function serveStaticFile(req, res, baseDir, relPath, inlineDisposition = true) {
   fs.createReadStream(fullPath).pipe(res);
 }
 
-function tryDeleteLocalUpload(fileUrl) {
-  if (!fileUrl || typeof fileUrl !== 'string' || !fileUrl.startsWith('/uploads/')) return;
-  const rel = fileUrl.slice('/uploads/'.length);
-  const fullPath = path.join(UPLOADS_DIR, rel);
-  if (fullPath.startsWith(path.resolve(UPLOADS_DIR)) && fs.existsSync(fullPath)) {
-    try {
-      fs.unlinkSync(fullPath);
-    } catch {
-      // ignore cleanup failure
-    }
-  }
-}
-
 async function handleApi(req, res, urlObj) {
   const pathname = urlObj.pathname;
   const method = req.method.toUpperCase();
-  const user = getCurrentUser(req);
+  const user = await getCurrentUser(req);
 
   try {
     if (method === 'GET' && pathname === '/api/health') {
@@ -219,12 +211,12 @@ async function handleApi(req, res, urlObj) {
     }
 
     if (method === 'GET' && pathname === '/api/bootstrap') {
-      const items = getItemsWithStats(user?.id);
-      const settings = getSettingsMap();
-      const subscription = getSubscriptionSummary(user?.id);
-      const totalLikes = db.prepare('SELECT COUNT(*) AS cnt FROM likes').get().cnt;
-      const totalComments = db.prepare('SELECT COUNT(*) AS cnt FROM comments').get().cnt;
-      const totalUsers = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
+      const items = await getItemsWithStats(user?.id);
+      const settings = await getSettingsMap();
+      const subscription = await getSubscriptionSummary(user?.id);
+      const totalLikes = Number((await db.get('SELECT COUNT(*) AS cnt FROM likes'))?.cnt || 0);
+      const totalComments = Number((await db.get('SELECT COUNT(*) AS cnt FROM comments'))?.cnt || 0);
+      const totalUsers = Number((await db.get('SELECT COUNT(*) AS cnt FROM users'))?.cnt || 0);
       return sendJson(res, 200, {
         user,
         settings,
@@ -246,7 +238,7 @@ async function handleApi(req, res, urlObj) {
     if (method === 'GET' && pathname === '/api/auth/me') {
       return sendJson(res, 200, {
         user,
-        subscription: getSubscriptionSummary(user?.id),
+        subscription: await getSubscriptionSummary(user?.id),
       });
     }
 
@@ -271,23 +263,23 @@ async function handleApi(req, res, urlObj) {
         return sendJson(res, 400, { error: 'Kata laluan mestilah sekurang-kurangnya 6 aksara.' });
       }
 
-      const dup = db.prepare('SELECT id FROM users WHERE username = ? OR email = ?').get(username, email);
+      const dup = await db.get('SELECT id FROM users WHERE username = ? OR email = ?', [username, email]);
       if (dup) {
         return sendJson(res, 409, { error: 'Nama pengguna atau e-mel ini telah berdaftar.' });
       }
 
       const { salt, hash } = hashPassword(password);
       const color = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
-      const info = db
-        .prepare(
-          `INSERT INTO users (username, display_name, email, password_hash, salt, role, avatar_color, bio)
-           VALUES (?, ?, ?, ?, ?, 'user', ?, ?)`
-        )
-        .run(username, displayName, email, hash, salt, color, bio || 'Ahli komuniti Alisa Studio.');
+      const info = await db.run(
+        `INSERT INTO users (username, display_name, email, password_hash, salt, role, avatar_color, bio)
+         VALUES (?, ?, ?, ?, ?, 'user', ?, ?)`,
+        [username, displayName, email, hash, salt, color, bio || 'Ahli komuniti Alisa Studio.']
+      );
 
-      const created = db
-        .prepare('SELECT id, username, display_name, email, role, avatar_color, bio, created_at FROM users WHERE id = ?')
-        .get(Number(info.lastInsertRowid));
+      const created = await db.get(
+        'SELECT id, username, display_name, email, role, avatar_color, bio, created_at FROM users WHERE id = ?',
+        [info.lastInsertRowid]
+      );
 
       return sendJson(res, 201, { user: created }, { 'Set-Cookie': makeSessionCookie(created) });
     }
@@ -301,9 +293,10 @@ async function handleApi(req, res, urlObj) {
         return sendJson(res, 400, { error: 'Sila masukkan nama pengguna/e-mel dan kata laluan.' });
       }
 
-      const found = db
-        .prepare('SELECT * FROM users WHERE lower(username) = ? OR lower(email) = ? LIMIT 1')
-        .get(identifier, identifier);
+      const found = await db.get(
+        'SELECT * FROM users WHERE lower(username) = ? OR lower(email) = ? LIMIT 1',
+        [identifier, identifier]
+      );
       if (!found || !verifyPassword(password, found.salt, found.password_hash)) {
         return sendJson(res, 401, { error: 'Nama pengguna atau kata laluan tidak tepat.' });
       }
@@ -333,18 +326,18 @@ async function handleApi(req, res, urlObj) {
       if (newPassword.length < 6) {
         return sendJson(res, 400, { error: 'Kata laluan baharu sekurang-kurangnya 6 aksara.' });
       }
-      const found = db.prepare('SELECT salt, password_hash FROM users WHERE id = ?').get(user.id);
+      const found = await db.get('SELECT salt, password_hash FROM users WHERE id = ?', [user.id]);
       if (!found || !verifyPassword(currentPassword, found.salt, found.password_hash)) {
         return sendJson(res, 401, { error: 'Kata laluan semasa tidak tepat.' });
       }
       const { salt, hash } = hashPassword(newPassword);
-      db.prepare('UPDATE users SET salt = ?, password_hash = ? WHERE id = ?').run(salt, hash, user.id);
+      await db.run('UPDATE users SET salt = ?, password_hash = ? WHERE id = ?', [salt, hash, user.id]);
       return sendJson(res, 200, { ok: true });
     }
 
     // PUBLIC ITEMS LIST
     if (method === 'GET' && pathname === '/api/items') {
-      const items = getItemsWithStats(user?.id, {
+      const items = await getItemsWithStats(user?.id, {
         type: urlObj.searchParams.get('type'),
         category: urlObj.searchParams.get('category'),
         q: urlObj.searchParams.get('q'),
@@ -356,10 +349,10 @@ async function handleApi(req, res, urlObj) {
     const viewMatch = /^\/api\/items\/(\d+)\/view$/.exec(pathname);
     if (method === 'POST' && viewMatch) {
       const id = Number(viewMatch[1]);
-      db.prepare('UPDATE items SET views = views + 1 WHERE id = ?').run(id);
-      const row = db.prepare('SELECT views FROM items WHERE id = ?').get(id);
+      await db.run('UPDATE items SET views = views + 1 WHERE id = ?', [id]);
+      const row = await db.get('SELECT views FROM items WHERE id = ?', [id]);
       if (!row) return sendJson(res, 404, { error: 'Karya tidak ditemui.' });
-      return sendJson(res, 200, { views: row.views });
+      return sendJson(res, 200, { views: Number(row.views) });
     }
 
     // LIKE TOGGLE
@@ -369,19 +362,19 @@ async function handleApi(req, res, urlObj) {
         return sendJson(res, 401, { error: 'Sila daftar atau log masuk untuk memberi Like.' });
       }
       const itemId = Number(likeMatch[1]);
-      const item = db.prepare('SELECT id FROM items WHERE id = ?').get(itemId);
+      const item = await db.get('SELECT id FROM items WHERE id = ?', [itemId]);
       if (!item) return sendJson(res, 404, { error: 'Karya tidak ditemui.' });
 
-      const existing = db.prepare('SELECT id FROM likes WHERE user_id = ? AND item_id = ?').get(user.id, itemId);
+      const existing = await db.get('SELECT id FROM likes WHERE user_id = ? AND item_id = ?', [user.id, itemId]);
       let liked;
       if (existing) {
-        db.prepare('DELETE FROM likes WHERE id = ?').run(existing.id);
+        await db.run('DELETE FROM likes WHERE id = ?', [existing.id]);
         liked = false;
       } else {
-        db.prepare('INSERT INTO likes (user_id, item_id) VALUES (?, ?)').run(user.id, itemId);
+        await db.run('INSERT INTO likes (user_id, item_id) VALUES (?, ?)', [user.id, itemId]);
         liked = true;
       }
-      const likeCount = db.prepare('SELECT COUNT(*) AS cnt FROM likes WHERE item_id = ?').get(itemId).cnt;
+      const likeCount = Number((await db.get('SELECT COUNT(*) AS cnt FROM likes WHERE item_id = ?', [itemId]))?.cnt || 0);
       return sendJson(res, 200, { liked, likeCount });
     }
 
@@ -390,19 +383,18 @@ async function handleApi(req, res, urlObj) {
     if (commentsMatch) {
       const itemId = Number(commentsMatch[1]);
       if (method === 'GET') {
-        const comments = db
-          .prepare(
-            `
-            SELECT
-              c.id, c.item_id, c.user_id, c.content, c.created_at,
-              u.username, u.display_name, u.role, u.avatar_color
-            FROM comments c
-            JOIN users u ON u.id = c.user_id
-            WHERE c.item_id = ?
-            ORDER BY c.created_at DESC, c.id DESC
+        const comments = await db.all(
           `
-          )
-          .all(itemId);
+          SELECT
+            c.id, c.item_id, c.user_id, c.content, c.created_at,
+            u.username, u.display_name, u.role, u.avatar_color
+          FROM comments c
+          JOIN users u ON u.id = c.user_id
+          WHERE c.item_id = ?
+          ORDER BY c.created_at DESC, c.id DESC
+          `,
+          [itemId]
+        );
         return sendJson(res, 200, { comments });
       }
 
@@ -410,7 +402,7 @@ async function handleApi(req, res, urlObj) {
         if (!user) {
           return sendJson(res, 401, { error: 'Sila daftar atau log masuk untuk menghantar komen.' });
         }
-        const item = db.prepare('SELECT id FROM items WHERE id = ?').get(itemId);
+        const item = await db.get('SELECT id FROM items WHERE id = ?', [itemId]);
         if (!item) return sendJson(res, 404, { error: 'Karya tidak ditemui.' });
 
         const body = await readJsonBody(req);
@@ -418,23 +410,25 @@ async function handleApi(req, res, urlObj) {
         if (!content) return sendJson(res, 400, { error: 'Komen tidak boleh kosong.' });
         if (content.length > 1000) return sendJson(res, 400, { error: 'Komen terlalu panjang (maksimum 1000 aksara).' });
 
-        const info = db
-          .prepare('INSERT INTO comments (item_id, user_id, content) VALUES (?, ?, ?)')
-          .run(itemId, user.id, content);
+        const info = await db.run(
+          'INSERT INTO comments (item_id, user_id, content) VALUES (?, ?, ?)',
+          [itemId, user.id, content]
+        );
 
-        const created = db
-          .prepare(
-            `
-            SELECT
-              c.id, c.item_id, c.user_id, c.content, c.created_at,
-              u.username, u.display_name, u.role, u.avatar_color
-            FROM comments c
-            JOIN users u ON u.id = c.user_id
-            WHERE c.id = ?
+        const created = await db.get(
           `
-          )
-          .get(Number(info.lastInsertRowid));
-        const commentCount = db.prepare('SELECT COUNT(*) AS cnt FROM comments WHERE item_id = ?').get(itemId).cnt;
+          SELECT
+            c.id, c.item_id, c.user_id, c.content, c.created_at,
+            u.username, u.display_name, u.role, u.avatar_color
+          FROM comments c
+          JOIN users u ON u.id = c.user_id
+          WHERE c.id = ?
+          `,
+          [info.lastInsertRowid]
+        );
+        const commentCount = Number(
+          (await db.get('SELECT COUNT(*) AS cnt FROM comments WHERE item_id = ?', [itemId]))?.cnt || 0
+        );
         return sendJson(res, 201, { comment: created, commentCount });
       }
     }
@@ -443,19 +437,21 @@ async function handleApi(req, res, urlObj) {
     if (method === 'DELETE' && deleteCommentMatch) {
       if (!user) return sendJson(res, 401, { error: 'Sila log masuk dahulu.' });
       const commentId = Number(deleteCommentMatch[1]);
-      const comment = db.prepare('SELECT * FROM comments WHERE id = ?').get(commentId);
+      const comment = await db.get('SELECT * FROM comments WHERE id = ?', [commentId]);
       if (!comment) return sendJson(res, 404, { error: 'Komen tidak ditemui.' });
-      if (user.role !== 'admin' && comment.user_id !== user.id) {
+      if (user.role !== 'admin' && Number(comment.user_id) !== Number(user.id)) {
         return sendJson(res, 403, { error: 'Anda tidak mempunyai kebenaran memadam komen ini.' });
       }
-      db.prepare('DELETE FROM comments WHERE id = ?').run(commentId);
-      const commentCount = db.prepare('SELECT COUNT(*) AS cnt FROM comments WHERE item_id = ?').get(comment.item_id).cnt;
+      await db.run('DELETE FROM comments WHERE id = ?', [commentId]);
+      const commentCount = Number(
+        (await db.get('SELECT COUNT(*) AS cnt FROM comments WHERE item_id = ?', [comment.item_id]))?.cnt || 0
+      );
       return sendJson(res, 200, { ok: true, itemId: comment.item_id, commentCount });
     }
 
     // SUBSCRIPTIONS
     if (method === 'GET' && pathname === '/api/subscriptions/status') {
-      return sendJson(res, 200, getSubscriptionSummary(user?.id));
+      return sendJson(res, 200, await getSubscriptionSummary(user?.id));
     }
 
     if (method === 'POST' && pathname === '/api/subscriptions/toggle') {
@@ -464,19 +460,20 @@ async function handleApi(req, res, urlObj) {
       }
       const body = await readJsonBody(req);
       const tier = String(body.tier || 'Ahli VIP').trim().slice(0, 40) || 'Ahli VIP';
-      const existing = db
-        .prepare('SELECT id FROM subscriptions WHERE user_id = ? AND channel_slug = ?')
-        .get(user.id, 'alisa-main');
+      const existing = await db.get(
+        'SELECT id FROM subscriptions WHERE user_id = ? AND channel_slug = ?',
+        [user.id, 'alisa-main']
+      );
       if (existing) {
-        db.prepare('DELETE FROM subscriptions WHERE id = ?').run(existing.id);
+        await db.run('DELETE FROM subscriptions WHERE id = ?', [existing.id]);
       } else {
-        db.prepare('INSERT INTO subscriptions (user_id, channel_slug, tier) VALUES (?, ?, ?)').run(
+        await db.run('INSERT INTO subscriptions (user_id, channel_slug, tier) VALUES (?, ?, ?)', [
           user.id,
           'alisa-main',
-          tier
-        );
+          tier,
+        ]);
       }
-      return sendJson(res, 200, getSubscriptionSummary(user.id));
+      return sendJson(res, 200, await getSubscriptionSummary(user.id));
     }
 
     // ADMIN ROUTES
@@ -487,51 +484,49 @@ async function handleApi(req, res, urlObj) {
       }
 
       if (method === 'GET' && pathname === '/api/admin/overview') {
-        const users = db
-          .prepare(
-            `SELECT
-              u.id, u.username, u.display_name, u.email, u.role, u.avatar_color, u.bio, u.created_at,
-              EXISTS(SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.channel_slug = 'alisa-main') AS is_subscribed,
-              (SELECT COUNT(*) FROM likes l WHERE l.user_id = u.id) AS total_likes,
-              (SELECT COUNT(*) FROM comments c WHERE c.user_id = u.id) AS total_comments
-            FROM users u
-            ORDER BY u.role ASC, u.created_at DESC`
-          )
-          .all();
+        const users = await db.all(
+          `SELECT
+            u.id, u.username, u.display_name, u.email, u.role, u.avatar_color, u.bio, u.created_at,
+            EXISTS(SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.channel_slug = 'alisa-main') AS is_subscribed,
+            (SELECT COUNT(*) FROM likes l WHERE l.user_id = u.id) AS total_likes,
+            (SELECT COUNT(*) FROM comments c WHERE c.user_id = u.id) AS total_comments
+          FROM users u
+          ORDER BY u.role ASC, u.created_at DESC`
+        );
 
-        const recentComments = db
-          .prepare(
-            `SELECT
-              c.id, c.item_id, c.content, c.created_at,
-              u.display_name, u.username, u.avatar_color,
-              i.title AS item_title, i.type AS item_type
-            FROM comments c
-            JOIN users u ON u.id = c.user_id
-            JOIN items i ON i.id = c.item_id
-            ORDER BY c.created_at DESC, c.id DESC
-            LIMIT 40`
-          )
-          .all();
+        const recentComments = await db.all(
+          `SELECT
+            c.id, c.item_id, c.content, c.created_at,
+            u.display_name, u.username, u.avatar_color,
+            i.title AS item_title, i.type AS item_type
+          FROM comments c
+          JOIN users u ON u.id = c.user_id
+          JOIN items i ON i.id = c.item_id
+          ORDER BY c.created_at DESC, c.id DESC
+          LIMIT 40`
+        );
 
-        const totalViews = db.prepare('SELECT COALESCE(SUM(views), 0) AS total FROM items').get().total;
+        const totalViews = Number((await db.get('SELECT COALESCE(SUM(views), 0) AS total FROM items'))?.total || 0);
         return sendJson(res, 200, {
           users,
           recentComments,
           totalViews,
-          settings: getSettingsMap(),
+          settings: await getSettingsMap(),
         });
       }
 
       if (method === 'PATCH' && pathname === '/api/admin/settings') {
         const body = await readJsonBody(req);
         const allowedKeys = ['studio_name', 'studio_tagline', 'creator_name', 'creator_badge', 'announcement'];
-        const stmt = db.prepare('INSERT OR REPLACE INTO site_settings (key, value) VALUES (?, ?)');
+        const upsertSql = db.isPostgres
+          ? 'INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value'
+          : 'INSERT OR REPLACE INTO site_settings (key, value) VALUES (?, ?)';
         for (const k of allowedKeys) {
           if (typeof body[k] === 'string') {
-            stmt.run(k, body[k].trim());
+            await db.run(upsertSql, [k, body[k].trim()]);
           }
         }
-        return sendJson(res, 200, { settings: getSettingsMap() });
+        return sendJson(res, 200, { settings: await getSettingsMap() });
       }
 
       if (method === 'POST' && pathname === '/api/admin/items') {
@@ -573,18 +568,13 @@ async function handleApi(req, res, urlObj) {
             audio: ['.mp3', '.wav', '.ogg', '.m4a'],
             pdf: ['.pdf'],
           };
-          const dirByType = {
-            image: IMG_DIR,
-            audio: AUDIO_DIR,
-            pdf: PDF_DIR,
+          const folderByType = {
+            image: 'images',
+            audio: 'audio',
+            pdf: 'pdfs',
           };
-          const urlPrefixByType = {
-            image: '/uploads/images/',
-            audio: '/uploads/audio/',
-            pdf: '/uploads/pdfs/',
-          };
-          const saved = saveUploadedFile(files.file, dirByType[type], allowedByType[type]);
-          fileUrl = `${urlPrefixByType[type]}${saved.uniqueName}`;
+          const saved = await saveMediaFile(files.file, folderByType[type], allowedByType[type]);
+          fileUrl = saved.url;
           fileSize = saved.size;
         }
 
@@ -594,23 +584,21 @@ async function handleApi(req, res, urlObj) {
 
         let coverUrl = String(fields.cover_url || '').trim();
         if (files.cover) {
-          const savedCover = saveUploadedFile(files.cover, IMG_DIR, ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg']);
-          coverUrl = `/uploads/images/${savedCover.uniqueName}`;
+          const savedCover = await saveMediaFile(files.cover, 'images', ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg']);
+          coverUrl = savedCover.url;
         } else if (type === 'image') {
           coverUrl = fileUrl;
         } else if (!coverUrl) {
           coverUrl = type === 'audio' ? '/uploads/images/alunan-harmoni.svg' : '/uploads/images/gerbang-warisan.svg';
         }
 
-        const info = db
-          .prepare(
-            `INSERT INTO items (
-              type, title, description, category, creator_name,
-              file_url, cover_url, duration_sec, page_count, file_size,
-              featured, created_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-          )
-          .run(
+        const info = await db.run(
+          `INSERT INTO items (
+            type, title, description, category, creator_name,
+            file_url, cover_url, duration_sec, page_count, file_size,
+            featured, created_by
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
             type,
             title,
             description,
@@ -622,10 +610,11 @@ async function handleApi(req, res, urlObj) {
             pageCount,
             fileSize,
             featured,
-            user.id
-          );
+            user.id,
+          ]
+        );
 
-        const createdItem = db.prepare('SELECT * FROM items WHERE id = ?').get(Number(info.lastInsertRowid));
+        const createdItem = await db.get('SELECT * FROM items WHERE id = ?', [info.lastInsertRowid]);
         return sendJson(res, 201, {
           item: { ...createdItem, like_count: 0, comment_count: 0, liked: false },
         });
@@ -634,7 +623,7 @@ async function handleApi(req, res, urlObj) {
       const adminItemMatch = /^\/api\/admin\/items\/(\d+)$/.exec(pathname);
       if (adminItemMatch) {
         const itemId = Number(adminItemMatch[1]);
-        const existing = db.prepare('SELECT * FROM items WHERE id = ?').get(itemId);
+        const existing = await db.get('SELECT * FROM items WHERE id = ?', [itemId]);
         if (!existing) return sendJson(res, 404, { error: 'Karya tidak ditemui.' });
 
         if (method === 'PATCH') {
@@ -644,31 +633,31 @@ async function handleApi(req, res, urlObj) {
           const category = typeof body.category === 'string' && body.category.trim() ? body.category.trim() : existing.category;
           const featured = typeof body.featured === 'boolean' ? (body.featured ? 1 : 0) : existing.featured;
 
-          db.prepare('UPDATE items SET title = ?, description = ?, category = ?, featured = ? WHERE id = ?').run(
+          await db.run('UPDATE items SET title = ?, description = ?, category = ?, featured = ? WHERE id = ?', [
             title,
             description,
             category,
             featured,
-            itemId
+            itemId,
+          ]);
+          const updated = await db.get(
+            `SELECT i.*,
+              (SELECT COUNT(*) FROM likes l WHERE l.item_id = i.id) AS like_count,
+              (SELECT COUNT(*) FROM comments c WHERE c.item_id = i.id) AS comment_count
+             FROM items i WHERE i.id = ?`,
+            [itemId]
           );
-          const updated = db
-            .prepare(
-              `SELECT i.*,
-                (SELECT COUNT(*) FROM likes l WHERE l.item_id = i.id) AS like_count,
-                (SELECT COUNT(*) FROM comments c WHERE c.item_id = i.id) AS comment_count
-               FROM items i WHERE i.id = ?`
-            )
-            .get(itemId);
           return sendJson(res, 200, { item: updated });
         }
 
         if (method === 'DELETE') {
-          db.prepare('DELETE FROM items WHERE id = ?').run(itemId);
-          tryDeleteLocalUpload(existing.file_url);
+          await db.run('DELETE FROM items WHERE id = ?', [itemId]);
+          await deleteMediaFile(existing.file_url);
           if (existing.cover_url && existing.cover_url !== existing.file_url) {
-            // Only delete cover if no other item references it
-            const refs = db.prepare('SELECT COUNT(*) AS cnt FROM items WHERE cover_url = ?').get(existing.cover_url).cnt;
-            if (refs === 0) tryDeleteLocalUpload(existing.cover_url);
+            const refs = Number(
+              (await db.get('SELECT COUNT(*) AS cnt FROM items WHERE cover_url = ?', [existing.cover_url]))?.cnt || 0
+            );
+            if (refs === 0) await deleteMediaFile(existing.cover_url);
           }
           return sendJson(res, 200, { ok: true, deletedId: itemId });
         }
@@ -679,23 +668,23 @@ async function handleApi(req, res, urlObj) {
         const targetId = Number(adminUserRoleMatch[1]);
         const body = await readJsonBody(req);
         const role = body.role === 'admin' ? 'admin' : 'user';
-        if (targetId === user.id && role !== 'admin') {
-          const adminCount = db.prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin'").get().cnt;
+        if (targetId === Number(user.id) && role !== 'admin') {
+          const adminCount = Number((await db.get("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin'"))?.cnt || 0);
           if (adminCount <= 1) {
             return sendJson(res, 400, { error: 'Tidak boleh menurunkan pangkat Admin terakhir.' });
           }
         }
-        db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, targetId);
+        await db.run('UPDATE users SET role = ? WHERE id = ?', [role, targetId]);
         return sendJson(res, 200, { ok: true });
       }
 
       const adminUserDelMatch = /^\/api\/admin\/users\/(\d+)$/.exec(pathname);
       if (method === 'DELETE' && adminUserDelMatch) {
         const targetId = Number(adminUserDelMatch[1]);
-        if (targetId === user.id) {
+        if (targetId === Number(user.id)) {
           return sendJson(res, 400, { error: 'Anda tidak boleh memadam akaun anda sendiri.' });
         }
-        db.prepare('DELETE FROM users WHERE id = ?').run(targetId);
+        await db.run('DELETE FROM users WHERE id = ?', [targetId]);
         return sendJson(res, 200, { ok: true });
       }
     }
@@ -707,8 +696,8 @@ async function handleApi(req, res, urlObj) {
   }
 }
 
-function createAppServer() {
-  seedIfEmpty();
+async function createAppServer() {
+  await seedIfEmpty();
 
   return http.createServer((req, res) => {
     const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -732,16 +721,21 @@ function createAppServer() {
       return;
     }
 
-    // SPA fallback
     serveStaticFile(req, res, PUBLIC_DIR, 'index.html', true);
   });
 }
 
 if (require.main === module) {
-  const server = createAppServer();
-  server.listen(PORT, () => {
-    console.log(`Alisa Studio platform sedang berjalan di http://localhost:${PORT}`);
-  });
+  createAppServer()
+    .then((server) => {
+      server.listen(PORT, () => {
+        console.log(`Alisa Studio platform sedang berjalan di http://localhost:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Gagal memulakan pelayan:', err);
+      process.exit(1);
+    });
 }
 
 module.exports = { createAppServer };
