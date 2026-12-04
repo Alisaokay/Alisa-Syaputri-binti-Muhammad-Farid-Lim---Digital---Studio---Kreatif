@@ -1246,10 +1246,87 @@ function bindEvents() {
   });
 }
 
+// ---------------- SNOWFALL EFFECT ----------------
+
+function initSnowfall() {
+  const canvas = el('snowCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  let w = (canvas.width = window.innerWidth);
+  let h = (canvas.height = window.innerHeight);
+
+  window.addEventListener('resize', () => {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+  });
+
+  const count = Math.min(110, Math.max(45, Math.floor(w / 14)));
+  const flakes = Array.from({ length: count }, () => ({
+    x: Math.random() * w,
+    y: Math.random() * h,
+    r: 1.2 + Math.random() * 3.2,
+    vy: 0.45 + Math.random() * 1.15,
+    vx: (Math.random() - 0.5) * 0.45,
+    alpha: 0.35 + Math.random() * 0.6,
+    phase: Math.random() * Math.PI * 2,
+  }));
+
+  function tickSnow() {
+    ctx.clearRect(0, 0, w, h);
+    for (const f of flakes) {
+      f.phase += 0.015;
+      f.y += f.vy;
+      f.x += f.vx + Math.sin(f.phase) * 0.35;
+      if (f.y > h + 8) {
+        f.y = -8;
+        f.x = Math.random() * w;
+      }
+      if (f.x > w + 8) f.x = -8;
+      if (f.x < -8) f.x = w + 8;
+
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(224, 242, 254, ${f.alpha})`;
+      ctx.fill();
+    }
+    requestAnimationFrame(tickSnow);
+  }
+  tickSnow();
+}
+
+// ---------------- INTRO AUTOPLAY (/intro.mp3) ----------------
+
+function initIntroAutoplay() {
+  const intro = new Audio('/intro.mp3');
+  intro.loop = true;
+  intro.volume = 0.45;
+
+  const tryPlay = () => {
+    intro.play().catch(() => {
+      const unlock = () => {
+        if (!state.isPlaying) {
+          intro.play().catch(() => {});
+        }
+        document.removeEventListener('pointerdown', unlock);
+      };
+      document.addEventListener('pointerdown', unlock, { once: true });
+    });
+  };
+
+  // Pause intro music automatically if user plays a soundtrack from the dock
+  audioEl.addEventListener('play', () => {
+    if (!intro.paused) intro.pause();
+  });
+
+  tryPlay();
+}
+
 // ---------------- INIT ----------------
 
 bindEvents();
 drawVisualizer();
+initSnowfall();
+initIntroAutoplay();
 loadBootstrap().catch((err) => {
   showToast(`Gagal memuatkan platform: ${err.message}`, 'error');
 });
